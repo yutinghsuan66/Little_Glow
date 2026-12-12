@@ -1,0 +1,17 @@
+Name,WidgetName,English,TraditionalChinese,Japanese
+Menu_NewGame,NewGameText,NEW GAME,開始遊戲,ゲーム開始
+Menu_Options,OptionsText,OPTIONS,設定,設定
+Menu_Quit,QuitText,QUIT,離開遊戲,終了
+Options_Title,OptionsTitle,Options,設定,設定
+Options_Volume,VolumeLabel,Volume,音量,音量
+Options_Sensitivity,SensitivityLabel,Mouse Sensitivity,滑鼠靈敏度,マウス感度
+Options_Resolution,ResolutionLabel,Resolution,解析度,解像度
+Options_Language,LanguageLabel,Language,語言,言語
+Menu_Back,BackButtonLabel,BACK,返回,戻る
+Tutorial_Hold,HoldHintText,Hold,按住,長押し
+Tutorial_Drift,SpaceHintText,to drift down,緩緩下降,でゆっくり下降
+Tutorial_Move,MouseHintText,move,移動,移動
+Tutorial_Aim,MouseHintText_1,to aim the light,控制光束方向,で光の向きを調整
+Tutorial_LightRefill,TutorialMessage,Touch light orbs to replenish your light,觸碰光點可以補充光源,光の玉に触れると、光を補充できる
+"Pause_Resume","None","RESUME","繼續遊戲","ゲームを再開"
+"Pause_ReturnToTitle","None","RETURN TO TITLE","返回標題","タイトルに戻る"
