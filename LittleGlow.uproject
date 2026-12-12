@@ -20,7 +20,7 @@
 		},
 		{
 			"Name": "TitleDesignTool",
-			"Enabled": true
+			"Enabled": false
 		},
 		{
 			"Name": "Water",
