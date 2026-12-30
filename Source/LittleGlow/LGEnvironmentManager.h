@@ -43,6 +43,7 @@ protected:
     FName InitialEnvironment = NAME_None;
 
 private:
+    void BuildDecorationBatches();
     void ApplyEnvironmentVisibility(FName ActiveEnvironmentName);
 
     FName CurrentEnvironment = NAME_None;
