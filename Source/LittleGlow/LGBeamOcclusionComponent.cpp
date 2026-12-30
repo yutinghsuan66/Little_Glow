@@ -1,4 +1,5 @@
 #include "LGBeamOcclusionComponent.h"
+#include "Misc/ScopeExit.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -22,6 +23,16 @@ ULGBeamOcclusionComponent::ULGBeamOcclusionComponent()
     PrimaryComponentTick.bCanEverTick=true;
     PrimaryComponentTick.TickGroup=TG_PostUpdateWork;
 }
+namespace
+{
+void BindSceneDepth(UMaterialInstanceDynamic& Material, FName Name, UTexture* Depth)
+{
+    UTexture* Existing = nullptr;
+    if (!Material.GetTextureParameterValue(FMaterialParameterInfo(Name), Existing) || Existing != Depth)
+        Material.SetTextureParameterValue(Name, Depth);
+}
+}
+
 void ULGBeamOcclusionComponent::UpdateOrbOcclusion(bool bEnabled)
 {
     for (TActorIterator<ALGLightOrb> It(GetWorld()); It; ++It)
@@ -39,9 +50,11 @@ void ULGBeamOcclusionComponent::UpdateOrbOcclusion(bool bEnabled)
                 UMaterialInstanceDynamic* MID = Cast<UMaterialInstanceDynamic>(Material);
                 if (!MID) MID = Mesh->CreateDynamicMaterialInstance(Slot);
                 if (!MID) continue;
-                MID->SetScalarParameterValue(TEXT("OrbOcclusionEnabled"), bEnabled ? 1.f : 0.f);
+                const float Desired = bEnabled ? 1.f : 0.f;
+                if (Supported != Desired)
+                    MID->SetScalarParameterValue(TEXT("OrbOcclusionEnabled"), Desired);
                 if (bEnabled && DepthTarget)
-                    MID->SetTextureParameterValue(TEXT("OrbSceneDepthTexture"), DepthTarget);
+                    BindSceneDepth(*MID, TEXT("OrbSceneDepthTexture"), DepthTarget.Get());
             }
         }
     }
@@ -58,15 +71,22 @@ void ULGBeamOcclusionComponent::TickComponent(float DeltaTime,ELevelTick TickTyp
             if (Mesh && Mesh->GetFName()==TEXT("BeamMesh"))
                 BeamMID=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
     }
-    UpdateOrbOcclusion(false);
-    
-    for (TActorIterator<ALGForegroundCompositor> It(GetWorld()); It; ++It)
-        It->SetSceneOcclusion(nullptr, false);
+    bool bCaptured = false;
+    ON_SCOPE_EXIT
+    {
+        UpdateOrbOcclusion(bCaptured);
+        for (TActorIterator<ALGForegroundCompositor> It(GetWorld()); It; ++It)
+            It->SetSceneOcclusion(bCaptured ? DepthTarget.Get() : nullptr, bCaptured);
+    };
     if (!BeamMID) return;
     
     float SupportsOcclusion=0.f;
     if (!BeamMID->GetScalarParameterValue(FMaterialParameterInfo(TEXT("BeamOcclusionEnabled")),SupportsOcclusion)) return;
-    BeamMID->SetScalarParameterValue(TEXT("BeamOcclusionEnabled"),0.f);
+    ON_SCOPE_EXIT
+    {
+        if (!bCaptured && BeamMID)
+            BeamMID->SetScalarParameterValue(TEXT("BeamOcclusionEnabled"),0.f);
+    };
     const ASpaceLightPawn* Dog=Cast<ASpaceLightPawn>(GetOwner());
     if (!Dog || !Dog->IsBeamOcclusionEnabled()) return;
     auto* PC=UGameplayStatics::GetPlayerController(this,0);
@@ -122,10 +142,8 @@ void ULGBeamOcclusionComponent::TickComponent(float DeltaTime,ELevelTick TickTyp
     DepthCapture->bUseCustomProjectionMatrix=true;
     DepthCapture->CustomProjectionMatrix=Projection.ProjectionMatrix;
     DepthCapture->CaptureScene();
-    UpdateOrbOcclusion(true);
-    for (TActorIterator<ALGForegroundCompositor> It(GetWorld()); It; ++It)
-        It->SetSceneOcclusion(DepthTarget, true);
-    BeamMID->SetTextureParameterValue(TEXT("BeamSceneDepthTexture"),DepthTarget);
+    bCaptured = true;
+    BindSceneDepth(*BeamMID, TEXT("BeamSceneDepthTexture"), DepthTarget.Get());
     BeamMID->SetScalarParameterValue(TEXT("BeamOcclusionBias"),FMath::Max(0.f,DepthBias));
     BeamMID->SetScalarParameterValue(TEXT("BeamOcclusionSoftness"),FMath::Max(.01f,EdgeSoftness));
     BeamMID->SetScalarParameterValue(TEXT("BeamOcclusionEnabled"),1.f);
