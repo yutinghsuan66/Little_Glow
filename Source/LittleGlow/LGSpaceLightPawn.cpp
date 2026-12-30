@@ -1,4 +1,7 @@
 #include "LGSpaceLightPawn.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Styling/CoreStyle.h"
 
 #include "LGTitleFlow.h"
 #include "LGVideoSettings.h"
@@ -650,136 +653,153 @@ void ASpaceLightPawn::TriggerFailure()
     bWaitingAfterAutoDescent = false;
     VerticalVelocity = 0.0f;
 
-    if (APlayerController* PC = Cast<APlayerController>(GetController()))
+    FailureTime = 0.f;
+    if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
     {
-        if (PC->PlayerCameraManager)
+        FailureViewport = Viewport;
+        FailureCover = SNew(SBorder)
+            .Visibility(EVisibility::HitTestInvisible)
+            .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+            .BorderBackgroundColor(FLinearColor::Black);
+        FailureCover->SetRenderOpacity(0.f);
+        Viewport->AddViewportWidgetContent(FailureCover.ToSharedRef(), MAX_int32 - 2);
+    }
+}
+
+void ASpaceLightPawn::RemoveFailureCover()
+{
+    if (FailureViewport.IsValid() && FailureCover)
+        FailureViewport->RemoveViewportWidgetContent(FailureCover.ToSharedRef());
+    FailureCover.Reset();
+    FailureViewport.Reset();
+}
+
+void ASpaceLightPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+    RemoveFailureCover();
+    Super::EndPlay(Reason);
+}
+
+void ASpaceLightPawn::UpdateFailureFade(float DeltaTime)
+{
+    constexpr float FadeOut = 0.35f;
+    constexpr float Hold = 0.16f;
+    constexpr float FadeIn = 0.55f;
+    FailureTime += FMath::Min(DeltaTime, 0.05f);
+    if (!bWaitingForRespawnInput)
+    {
+        const float T = FMath::Min(FailureTime / FadeOut, 1.f);
+        if (FailureCover) FailureCover->SetRenderOpacity(FMath::SmoothStep(0.f, 1.f, T));
+        if (T >= 1.f)
         {
-            PC->PlayerCameraManager->StartCameraFade(
-                0.0f,
-                1.0f,
-                0.8f,
-                FLinearColor::White,
-                false,
-                true
+            FailureTime = 0.f;
+            ResetAtCheckpoint();
+        }
+        return;
+    }
+
+    const float T = FMath::Clamp((FailureTime - Hold) / FadeIn, 0.f, 1.f);
+    if (FailureCover) FailureCover->SetRenderOpacity(1.f - FMath::SmoothStep(0.f, 1.f, T));
+    if (T >= 1.f)
+    {
+        RemoveFailureCover();
+        bFailureInProgress = false;
+    }
+}
+
+void ASpaceLightPawn::ResetAtCheckpoint()
+{
+    SetActorTransform(
+        CheckpointTransform,
+        false,
+        nullptr,
+        ETeleportType::TeleportPhysics
+    );
+
+    if (DogMesh)
+    {
+        DogMesh->SetRelativeRotation(CheckpointDogRotation);
+    }
+    ForwardSpeed = CheckpointForwardSpeed;
+    UpdateLightDirection();
+    VerticalVelocity = 0.0f;
+    bIsPressingDown = false;
+    bWaterContactAllowed = false;
+    ClearWaterMovementIgnores();
+
+    CurrentLightEnergy = FMath::Max(1.0f, MaxLightEnergy);
+    UpdateLightFromEnergy();
+
+    for (TActorIterator<ALGLightOrb> It(GetWorld()); It; ++It)
+    {
+        It->ResetOrb();
+    }
+
+    for (TActorIterator<ALGDoubleSlidingDoorTrigger> It(GetWorld());
+         It;
+         ++It)
+    {
+        It->ResetDoor();
+    }
+
+    for (TActorIterator<ALGMovingAnimatedObstacle> It(GetWorld());
+         It;
+         ++It)
+    {
+        It->ResetObstacle();
+    }
+
+    for (TActorIterator<ALGMovingObstacleTrigger> It(GetWorld());
+         It;
+         ++It)
+    {
+        It->ResetTrigger();
+    }
+
+    for (TActorIterator<ALGChasingAnimatedObstacle> It(GetWorld());
+         It;
+         ++It)
+    {
+        It->ResetObstacle();
+    }
+
+    for (TActorIterator<ALGChasingObstacleTrigger> It(GetWorld());
+         It;
+         ++It)
+    {
+        It->ResetTrigger();
+    }
+
+    for (TActorIterator<ALGAutoDescendTrigger> It(GetWorld()); It; ++It)
+    {
+        It->ResetAfterRespawn();
+    }
+
+    if (ALGEnvironmentManager* EnvironmentManager =
+        (CheckpointEnvironmentManager.IsValid()
+            ? CheckpointEnvironmentManager.Get()
+            : Cast<ALGEnvironmentManager>(UGameplayStatics::GetActorOfClass(
+                this, ALGEnvironmentManager::StaticClass()))))
+    {
+        if (!CheckpointEnvironment.IsNone())
+        {
+            EnvironmentManager->SetActiveEnvironment(
+                CheckpointEnvironment
             );
+        }
+        else
+        {
+            EnvironmentManager->ResetToInitialEnvironment();
         }
     }
 
-    GetWorldTimerManager().SetTimer(
-        FailureResetTimer,
-        [this]()
-        {
-            SetActorTransform(
-                CheckpointTransform,
-                false,
-                nullptr,
-                ETeleportType::TeleportPhysics
-            );
+    RestoreCheckpointCamera();
+    bWaitingForRespawnInput = true;
 
-            if (DogMesh)
-            {
-                DogMesh->SetRelativeRotation(CheckpointDogRotation);
-            }
-            ForwardSpeed = CheckpointForwardSpeed;
-            UpdateLightDirection();
-            VerticalVelocity = 0.0f;
-            bIsPressingDown = false;
-            bWaterContactAllowed = false;
-            ClearWaterMovementIgnores();
-
-            CurrentLightEnergy = FMath::Max(1.0f, MaxLightEnergy);
-            UpdateLightFromEnergy();
-
-            for (TActorIterator<ALGLightOrb> It(GetWorld()); It; ++It)
-            {
-                It->ResetOrb();
-            }
-
-            for (TActorIterator<ALGDoubleSlidingDoorTrigger> It(GetWorld());
-                 It;
-                 ++It)
-            {
-                It->ResetDoor();
-            }
-
-            for (TActorIterator<ALGMovingAnimatedObstacle> It(GetWorld());
-                 It;
-                 ++It)
-            {
-                It->ResetObstacle();
-            }
-
-            for (TActorIterator<ALGMovingObstacleTrigger> It(GetWorld());
-                 It;
-                 ++It)
-            {
-                It->ResetTrigger();
-            }
-
-            for (TActorIterator<ALGChasingAnimatedObstacle> It(GetWorld());
-                 It;
-                 ++It)
-            {
-                It->ResetObstacle();
-            }
-
-            for (TActorIterator<ALGChasingObstacleTrigger> It(GetWorld());
-                 It;
-                 ++It)
-            {
-                It->ResetTrigger();
-            }
-
-            for (TActorIterator<ALGAutoDescendTrigger> It(GetWorld()); It; ++It)
-            {
-                It->ResetAfterRespawn();
-            }
-
-            if (ALGEnvironmentManager* EnvironmentManager =
-                (CheckpointEnvironmentManager.IsValid()
-                    ? CheckpointEnvironmentManager.Get()
-                    : Cast<ALGEnvironmentManager>(UGameplayStatics::GetActorOfClass(
-                        this, ALGEnvironmentManager::StaticClass()))))
-            {
-                if (!CheckpointEnvironment.IsNone())
-                {
-                    EnvironmentManager->SetActiveEnvironment(
-                        CheckpointEnvironment
-                    );
-                }
-                else
-                {
-                    EnvironmentManager->ResetToInitialEnvironment();
-                }
-            }
-
-            RestoreCheckpointCamera();
-            bWaitingForRespawnInput = true;
-
-            if (APlayerController* PC = Cast<APlayerController>(GetController()))
-            {
-                if (PC->PlayerCameraManager)
-                {
-                    PC->PlayerCameraManager->StartCameraFade(
-                        1.0f,
-                        0.0f,
-                        0.8f,
-                        FLinearColor::White,
-                        false,
-                        true
-                    );
-                }
-            }
-
-            bFailureInProgress = false;
-            for (TActorIterator<ALGWaterContactTrigger> It(GetWorld()); It; ++It)
-            {
-                It->RefreshForPawn(this);
-            }
-        },
-        0.8f,
-        false
-    );
+    for (TActorIterator<ALGWaterContactTrigger> It(GetWorld()); It; ++It)
+    {
+        It->RefreshForPawn(this);
+    }
 }
 
 void ASpaceLightPawn::UpdateDogBlink(float DeltaTime)
@@ -826,6 +846,7 @@ void ASpaceLightPawn::UpdateDogBlink(float DeltaTime)
 void ASpaceLightPawn::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (bFailureInProgress) UpdateFailureFade(DeltaTime);
     UpdateDogBlink(DeltaTime);
     if (bLevelTransitionActive)
     {
@@ -887,6 +908,7 @@ void ASpaceLightPawn::Tick(float DeltaTime)
         );
 
         const bool bRevealEnabled =
+            !IsFadingToCheckpoint() &&
             SpotLight->IsVisible() &&
             !(TitleFlow && TitleFlow->IsBlockingLight());
 

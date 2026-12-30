@@ -95,7 +95,7 @@ void ALGForegroundCompositor::Tick(float DeltaTime)
     Super::Tick(DeltaTime);
     if (const ASpaceLightPawn* Dog = Cast<ASpaceLightPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
     {
-        if (Dog->IsLevelTransitionActive())
+        if (Dog->IsLevelTransitionActive() || Dog->IsFadingToCheckpoint())
         {
             if (CompositeMID) CompositeMID->SetScalarParameterValue(TEXT("BeamEnabled"), 0.f);
             if (ForegroundRenderTarget)

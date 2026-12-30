@@ -50,6 +50,7 @@ public:
     );
 
     void TriggerFailure();
+    bool IsFadingToCheckpoint() const { return bFailureInProgress && !bWaitingForRespawnInput; }
 
     UFUNCTION(BlueprintCallable, Category = "Audio|Area")
     void SetAreaBackgroundSound(USoundBase* NewSound);
@@ -381,7 +382,13 @@ private:
     FTransform CheckpointTransform;
     FName CheckpointEnvironment = NAME_None;
     TWeakObjectPtr<ALGEnvironmentManager> CheckpointEnvironmentManager;
-    FTimerHandle FailureResetTimer;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    void UpdateFailureFade(float DeltaTime);
+    void ResetAtCheckpoint();
+    void RemoveFailureCover();
+    float FailureTime = 0.f;
+    TSharedPtr<class SWidget> FailureCover;
+    TWeakObjectPtr<class UGameViewportClient> FailureViewport;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> BeamMID;
     TWeakObjectPtr<AWaterBody> CachedWaterBody;
