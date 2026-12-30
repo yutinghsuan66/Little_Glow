@@ -80,6 +80,10 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> StarMID;
 
     TArray<FVector> StarPositions;
+    TArray<FTransform> StarTransforms;
+    float AppliedBrightness = 0.f;
+    float AppliedSpeed = 0.f;
+    bool bStarParametersReady = false;
 
     FVector InitialCameraLocation = FVector::ZeroVector;
     FRotator InitialCameraRotation = FRotator::ZeroRotator;

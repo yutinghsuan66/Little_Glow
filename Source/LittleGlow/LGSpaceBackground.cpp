@@ -102,6 +102,7 @@ void ASpaceBackground::RebuildStars()
 
 void ASpaceBackground::InitializeRuntimeMaterials()
 {
+    bStarParametersReady = false;
     StarMID = nullptr;
 
     if (StarField && StarField->GetNumMaterials() > 0)
@@ -169,8 +170,11 @@ void ASpaceBackground::Tick(float DeltaTime)
         CameraRotation
     );
 
-    if (StarMID)
+    if (StarMID && (!bStarParametersReady || AppliedBrightness != StarBrightness || AppliedSpeed != TwinkleSpeed))
     {
+        AppliedBrightness = StarBrightness;
+        AppliedSpeed = TwinkleSpeed;
+        bStarParametersReady = true;
         StarMID->SetScalarParameterValue(
             TEXT("Brightness"),
             StarBrightness
@@ -223,6 +227,7 @@ void ASpaceBackground::Tick(float DeltaTime)
             Extent;
     };
 
+    StarTransforms.Reset(StarPositions.Num());
     for (int32 Index = 0; Index < StarPositions.Num(); ++Index)
     {
         const FVector& Star = StarPositions[Index];
@@ -237,12 +242,9 @@ void ASpaceBackground::Tick(float DeltaTime)
             FVector(Star.Z * FMath::Max(0.02f, StarSize))
         );
 
-        StarField->UpdateInstanceTransform(
-            Index,
-            InstanceTransform,
-            false,
-            Index == StarPositions.Num() - 1,
-            true
-        );
+
+        StarTransforms.Add(InstanceTransform);
     }
+    if (!StarTransforms.IsEmpty())
+        StarField->BatchUpdateInstancesTransforms(0, StarTransforms, false, true, true);
 }
