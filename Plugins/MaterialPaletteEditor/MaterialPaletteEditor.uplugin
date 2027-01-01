@@ -1,0 +1,1 @@
+{"FileVersion":3,"Version":1,"VersionName":"1.0","FriendlyName":"Material Palette Editor","Category":"Editor","EnabledByDefault":true,"Modules":[{"Name":"MaterialPaletteEditor","Type":"Editor","LoadingPhase":"PostEngineInit"}]}
