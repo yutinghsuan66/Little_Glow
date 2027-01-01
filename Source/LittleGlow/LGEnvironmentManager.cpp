@@ -1,9 +1,9 @@
+#include "LGEnvironmentManager.h"
+
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "EngineUtils.h"
-
-#include "LGEnvironmentManager.h"
 
 namespace
 {
